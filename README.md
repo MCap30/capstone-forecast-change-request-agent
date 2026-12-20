@@ -1,0 +1,36 @@
+# Forecast Change Request Agent
+
+A pre-submission AI agent that helps FMCG sales and marketing teams turn a forecast change proposal
+(promotion, price change, listing gain/loss, launch, discontinuation) into a complete,
+evidence-checked request before it reaches the demand planner.
+
+> Capstone project, AIM Postgraduate Certificate in Generative AI and Agentic AI.
+> Status: in development (Week 23).
+
+## Setup
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env        # then add your keys
+```
+
+## Data
+
+Promotion history comes from dunnhumby's *Breakfast at the Frat* Source File
+(https://www.dunnhumby.com/source-files/). The raw data is **not** included in this repository.
+Download it yourself, place the workbook in `data/raw/`, then run:
+
+```bash
+python -m fcr_agent.data_prep --xlsx "data/raw/dunnhumby_-_Breakfast_at_the_Frat.xlsx"
+```
+
+See `docs/data.md` for how promotion uplift is calculated.
+
+## Tests
+
+```bash
+pytest
+```
+
+Data source: dunnhumby Source Files, used for non-commercial academic purposes.
