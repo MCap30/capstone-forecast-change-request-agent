@@ -1,0 +1,11 @@
+customer_id,name,channel,region,store_count,aliases
+C001,Chain A Supermarket,supermarket,NCR,120,chain a|ca|chain a supermarket
+C002,Chain B Hypermarket,hypermarket,Luzon,45,chain b|cb|chain b hyper
+C003,Chain C Convenience,convenience,NCR,600,chain c|cc|chain c convenience store
+C004,Chain D Drugstore,drugstore,Nationwide,900,chain d|cd|chain d pharmacy
+C005,Chain E Supermarket,supermarket,Visayas,60,chain e|ce
+C006,Chain F Supermarket,supermarket,Mindanao,50,chain f|cf
+C007,Online Marketplace X,e-commerce,Nationwide,,online|marketplace x|ecommerce|e-commerce
+C008,Distributor North,general trade,North Luzon,,dist north|north distributor|sari-sari north
+C009,Distributor South,general trade,Visayas and Mindanao,,dist south|south distributor|sari-sari south
+C010,Wholesale Club G,warehouse club,NCR,10,club g|wholesale g
