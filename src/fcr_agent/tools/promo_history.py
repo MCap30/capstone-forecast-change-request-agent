@@ -1,21 +1,16 @@
 """Tools the agent calls. Deterministic: all numbers come from here, never from the LLM."""
 from __future__ import annotations
 
-import difflib
 from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
 from fcr_agent.data_prep import DISCOUNT_BANDS, DISCOUNT_BINS, MECHANICS
+from fcr_agent.tools.products import lookup_product  # noqa: F401  (kept for existing imports)
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "processed"
 MIN_COMPARABLE_WEEKS = 8  # below this, fall back from product level to category level
-
-
-@lru_cache(maxsize=1)
-def _products(data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    return pd.read_csv(data_dir / "products.csv")
 
 
 @lru_cache(maxsize=1)
@@ -29,24 +24,6 @@ def discount_band(discount_pct: float) -> str:
     if pd.isna(band):
         raise ValueError(f"discount_pct must be between 0 and 100, got {discount_pct}")
     return str(band)
-
-
-def lookup_product(query: str, limit: int = 3, products: pd.DataFrame | None = None) -> dict:
-    """Find products whose description matches the requester's wording."""
-    products = _products() if products is None else products
-    names = products["description"].str.upper().tolist()
-    q = query.upper().strip()
-    contains = [i for i, n in enumerate(names) if q in n]
-    fuzzy = [names.index(m) for m in difflib.get_close_matches(q, names, n=limit, cutoff=0.5)]
-    idx = list(dict.fromkeys(contains + fuzzy))[:limit]
-    if not idx:
-        return {"found": False, "query": query, "candidates": []}
-    cols = ["upc", "description", "manufacturer", "category", "product_size"]
-    return {
-        "found": True,
-        "query": query,
-        "candidates": products.iloc[idx][cols].to_dict(orient="records"),
-    }
 
 
 def get_promo_history(
