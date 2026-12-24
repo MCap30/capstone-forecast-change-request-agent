@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 
 from fcr_agent.agent import prompts
 from fcr_agent.agent.guardrails import screen_input, unsupported_numbers
+from fcr_agent.presentation import summary_rows
 from fcr_agent.schema import FIELD_LABELS, CORE_FIELDS, TYPE_FIELDS, RequestDraft, RequestType
 from fcr_agent.tools.customers import lookup_customer as _lookup_customer
 from fcr_agent.tools.products import lookup_product as _lookup_product
@@ -123,17 +124,10 @@ def _ordered_missing(draft: RequestDraft) -> list[str]:
 
 
 def _summary_text(draft: RequestDraft, evidence: Optional[dict], warnings: list[dict], labels: Optional[dict] = None) -> str:
-    d = draft.model_dump(mode="json", exclude_none=True)
-    for k, v in (labels or {}).items():
-        if v and k in d:
-            d[k] = v
-    lines = ["Here is your request. Please check it, then click **Submit** if everything is correct.", ""]
-    for name in draft.required_fields():
-        if name in d:
-            value = d[name]
-            if isinstance(value, list):
-                value = ", ".join(value) or "none"
-            lines.append(f"- **{name.replace('_', ' ').capitalize()}:** {value}")
+    d = draft.model_dump(mode="json")
+    lines = ["Here is your request. Please check it and submit it if everything is correct.", ""]
+    for title, value in summary_rows(d, draft.required_fields(), labels):
+        lines.append(f"- **{title}:** {value}")
     if evidence and evidence.get("found"):
         lo, hi = evidence["typical_range_pct"]
         lines.append(

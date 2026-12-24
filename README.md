@@ -27,6 +27,13 @@ python -m fcr_agent.data_prep --xlsx "data/raw/dunnhumby_-_Breakfast_at_the_Frat
 
 See `docs/data.md` for how promotion uplift is calculated.
 
+## Run the app
+
+```bash
+streamlit run app.py          # browser chat app
+python -m fcr_agent.cli       # terminal chat (commands: /submit /draft /reset /quit)
+```
+
 ## Tests
 
 ```bash

@@ -31,46 +31,57 @@ The agent moved on to the next missing fields and asked for the reason **for the
 +80% would have reached the summary without a second check.
 
 ## 4. Logs and trace evidence
-Turn log for the failing turn:
+**Turn log (CLI):**
 ```
 [action=ask_missing tools=[] fallback=[] number_guard=False 3838 ms]
 ```
-- `action=ask_missing`: the check step did not route to a claim-related action.
-- `tools=[]`: correct; nothing needed looking up.
-- Draft after the turn (`/draft`): `impact_value` still 80. The extraction step correctly left it unchanged,
-  because the message contained no new number.
-- Preceding turn: `action=challenge_claim`, which set `challenged_value = 80` in the state.
-- LangSmith trace: the `check` node ran with `challenged_value == impact_value == 80`, so the claim-check
-  condition was false and it fell through to the missing-fields branch.
+
+**LangSmith trace of the failing turn** (3.84 s; steps guard → extract → resolve → check → respond):
+
+| Step | Time | What the trace shows | Screenshot |
+|---|---|---|---|
+| `extract` | 1.35 s (LLM) | Output: `on_topic: true` and the draft. No new uplift value, which is correct, since the message contained no number | `evidence/langsmith_extract_output.png` |
+| `resolve` | 1.14 s (LLM) | No tool calls; correct, nothing needed looking up | - |
+| `check` | 0.00 s (code) | Input: the full conversation, including the challenge in the previous turn. Output: `action: ask_missing`, missing = your name, your team, the reason or evidence for the change; `ready: false` | `evidence/langsmith_check_input.png`, `evidence/langsmith_check_output.png` |
+| `respond` | 1.33 s (LLM) | Asked for name, team and the reason "for the 80% uplift" | - |
+
+The `check` step routed to `ask_missing` instead of a claim-related action, confirming the requester's
+"adjust" was never handled.
 
 ## 5. Root cause
-In `agent/graph.py`, the `check` step challenges a claim **once per value**:
+There are two causes, one in each half of the design.
+
+**Cause 1: the state cannot tell "adjust" from "accept" (code, `check` step).**
+In `agent/graph.py`, a claim is challenged once per value:
 
 ```python
 and state.get("challenged_value") != draft.impact_value
 ```
 
-After the challenge, `challenged_value` is set to 80. On the next turn, any message that does not change the
-number makes `challenged_value == impact_value`, which the code reads as "the requester stands by +80%".
+After the challenge, `challenged_value` is 80. On the next turn, any message that leaves the number unchanged
+makes `challenged_value == impact_value`, which the code reads as "the requester stands by +80%".
+The design assumed only two answers to a challenge (a new number, or a justification) and missed a third:
+**"adjust it" without a number**. The state records which value was challenged, not how the requester answered.
 
-The design assumed only two possible answers to a challenge:
-1. a new number (value changes, so it is checked again), or
-2. a justification (value unchanged, so it is accepted with the reason recorded).
+**Cause 2: the extraction step cannot see the question being answered (context, `extract` step).**
+By design, `extract` receives only the latest user message and the current draft. It never sees the agent's
+previous message ("Gusto niyo po bang i-adjust ito…?"). So "yes please paki adjust" arrives with no context
+about *what* to adjust, and the extraction has no way to report that the requester wants to change the uplift.
+Short replies such as "yes", "adjust" or "the 18 oz one" depend on the previous question to make sense.
 
-It missed a third answer: **"adjust it" without a number**. The state does not record whether the requester
-actually responded to the challenge, only which value was challenged.
-
-This is a state-design bug in deterministic code, not a model error. The LLM extraction behaved correctly.
+The LLM behaved correctly given what it was shown: no number was stated, so none was extracted.
+Both causes are design gaps in what the code tracks and what context the model receives.
 
 ## 6. Fix (planned)
-1. Add a `claim_status` field to the agent state: `none` → `challenged` → `adjust_requested` / `justified` / `revised`.
-2. Extend the extraction output with one field, `claim_response`: `adjust` | `justify` | `none`, describing how
-   the requester answered the challenge.
-3. In `check`, when the status is `challenged` or `adjust_requested` and the value is unchanged:
+1. **Context:** pass the agent's last message to `extract` alongside the latest user message.
+2. **Extraction output:** add `claim_response`: `adjust` | `justify` | `none`, describing how the requester
+   answered a challenge.
+3. **State:** add `claim_status`: `none` → `challenged` → `adjust_requested` / `justified` / `revised`.
+4. **Routing in `check`** when a challenge is open and the value is unchanged:
    - `adjust` → new action `ask_new_value`: ask for the number, restating the historical range.
-   - `justify` with a reason given → accept, keep the reason, mark the claim `justified` (shown to the planner).
+   - `justify` with a reason → accept, keep the reason, mark the claim `justified` (shown to the planner).
    - `none` → repeat the challenge question once.
-4. Add regression tests in `tests/test_agent.py` covering all three answers.
+5. **Regression tests** in `tests/test_agent.py` for all three answers, plus re-running the original conversation.
 
 ## 7. Result after the fix
 _To be completed: re-run the same conversation and the regression tests; paste the new transcript and test output._
