@@ -34,6 +34,15 @@ streamlit run app.py          # browser chat app
 python -m fcr_agent.cli       # terminal chat (commands: /submit /draft /reset /quit)
 ```
 
+## Evaluation
+
+```bash
+python -m fcr_agent.evals.run                    # all scenarios in evals/scenarios.yaml
+python -m fcr_agent.evals.run --only C01,E03     # a subset
+```
+
+Results are written to `docs/eval/<variant>_summary.md` and `docs/eval/<variant>_results.json`.
+
 ## Tests
 
 ```bash

@@ -239,7 +239,21 @@ def build_graph(llm, today: Optional[date] = None):
         messages = [SystemMessage(system), HumanMessage(_latest_user(state))]
         bound = llm.bind_tools(list(TOOLS.values()))
         tools_called = list(state.get("turn_log", {}).get("tools", []))
+        call_details: list[dict] = []
         data = draft.model_dump()
+
+        def record(name: str, args: dict, source: str) -> None:
+            d = RequestDraft.model_validate(data)
+            call_details.append({
+                "name": name,
+                "source": source,
+                "args": args,
+                "draft_at_call": {
+                    "promo_mechanic": getattr(d.promo_mechanic, "value", d.promo_mechanic),
+                    "discount_pct": d.discount_pct,
+                    "product_upc": d.product_upc,
+                },
+            })
 
         def apply(name: str, args: dict, result: dict) -> None:
             if name == "lookup_product" and "error" not in result:
@@ -272,6 +286,7 @@ def build_graph(llm, today: Optional[date] = None):
             for call in ai.tool_calls:
                 name, args = call["name"], call.get("args", {})
                 tools_called.append(name)
+                record(name, args, "llm")
                 try:
                     result = TOOLS[name].invoke(args) if name in TOOLS else {"error": f"unknown tool {name}"}
                 except Exception as exc:  # tool failure: return it as data, never crash the turn
@@ -290,6 +305,7 @@ def build_graph(llm, today: Optional[date] = None):
                 and not updates.get("customer_candidates") and not updates.get("customer_not_found")):
             fallbacks.append(("lookup_customer", {"query": current.customer}))
         for name, args in fallbacks:
+            record(name, args, "fallback")
             apply(name, args, TOOLS[name].invoke(args))
         current = RequestDraft.model_validate(data)
         if (
@@ -298,12 +314,14 @@ def build_graph(llm, today: Optional[date] = None):
         ):
             args = {"mechanic": current.promo_mechanic.value, "discount_pct": current.discount_pct, "upc": current.product_upc}
             fallbacks.append(("get_promo_history", args))
+            record("get_promo_history", args, "fallback")
             apply("get_promo_history", args, TOOLS["get_promo_history"].invoke(args))
 
         updates["draft"] = RequestDraft.model_validate(data).model_dump(mode="json")
         turn_log = dict(state.get("turn_log", {}))
         turn_log["tools"] = tools_called
         turn_log["fallback_tools"] = [n for n, _ in fallbacks]
+        turn_log["tool_calls"] = call_details
         updates["turn_log"] = turn_log
         return updates
 
@@ -419,8 +437,8 @@ def build_graph(llm, today: Optional[date] = None):
     return g.compile()
 
 
-def run_turn(graph, state: Optional[AgentState], user_message: str) -> AgentState:
+def run_turn(graph, state: Optional[AgentState], user_message: str, config: Optional[dict] = None) -> AgentState:
     """Add the user's message to the state and run one turn. Returns the new state."""
     state = dict(state or {})
     state["messages"] = list(state.get("messages", [])) + [{"role": "user", "content": user_message}]
-    return {**state, **graph.invoke(state)}
+    return {**state, **graph.invoke(state, config=config)}
